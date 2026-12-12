@@ -24,12 +24,11 @@ class Drawer:
                 plt.imshow(A)
 
             plt.axis(False)
-            plt.title(f'Изображение c {k} направлениями')
+            plt.title(f'Изображение ранга {k}')
             plt.show()
         elif self.kind == 'PIL':
             img = Image.fromarray(A)
             img.show()
-
     def save(self, A, name):
         img = Image.fromarray(A)
         img.save(IMAGE_RESULT_PATH / name)
