@@ -3,7 +3,7 @@ from pathlib import Path
 from abc import ABC, abstractmethod
 from math import ceil
 
-from notebooks.notebook_main import total_energy
+
 from src.constants import IMAGE_RESULT_PATH
 
 from PIL import Image
@@ -43,6 +43,7 @@ class CompressionGlobalSVD:
     def __init__(self, A):
         self.A = A
         self.U, self.S, self.Vt = np.linalg.svd(A, full_matrices=False)
+        total_energy = np.sum(self.S.ravel())
 
         self._num_of_dir = self.S.size
 
