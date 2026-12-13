@@ -2,11 +2,15 @@ import numpy as np
 import scipy
 
 def norm(A, Ak, norm='fro'):
-    return np.linalg.norm(A - Ak, ord=norm)
+    A_calc = A.copy()
+    Ak_calc = Ak.copy()
+    return np.linalg.norm(A_calc - Ak_calc, ord=norm)
 
 
 def mse(A, Ak):
-    return np.mean((A - Ak) ** 2)
+    A_calc = A.copy()
+    Ak_calc = Ak.copy()
+    return np.mean((A_calc - Ak_calc) ** 2)
 
 
 def edge_mse(A, Ak, mask):
@@ -18,7 +22,7 @@ def covar(A, B):
     mn_a = np.mean(Af)
     mn_b = np.mean(Bf)
 
-    return np.mean(((Af - mn_a) * (Bf - mn_b))/ (A.size - 1))
+    return np.mean(((Af - mn_a) * (Bf - mn_b)))
 
 def corr_pirson(A, B):
     Af = A.astype(float)
@@ -26,7 +30,7 @@ def corr_pirson(A, B):
     mn_a = np.mean(Af)
     mn_b = np.mean(Bf)
 
-    return np.mean((((Af - mn_a) * (Bf - mn_b)) + 1) / (np.std(Af) * np.std(Bf) + 1))
+    return 2 * np.mean((((Af - mn_a) * (Bf - mn_b)) + 1) / (np.var(Af)**2  +  np.var(Bf) + 1))
 
 
 def sobel(A):
@@ -54,7 +58,7 @@ def beijing_epi(A, Ak):
     Akx, Aky = grad_by_diff(Ak)
     T = np.sum(np.abs(Ax, out=Ax) + np.abs(Ay, out=Ay))
     Tk = np.sum(np.abs(Akx, out=Akx) + np.abs(Aky, out=Aky))
-    return Tk / T
+    return (Tk + 1) / (T + 1)
 
 def structure(A, Ak, step=11):
     x, y = A.shape[:2]
@@ -71,7 +75,7 @@ def structure(A, Ak, step=11):
             r = corr_pirson(patch_a, patch_ak)
             total_score += weight * (1 - r) ** 2
 
-    return round(total_score, 3)
+    return total_score
 
 def corrs_colors_error(A_r, A_g, A_b, Ak_r, Ak_g, Ak_b):
     result = 0
