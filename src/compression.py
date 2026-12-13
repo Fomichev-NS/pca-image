@@ -26,7 +26,10 @@ class Drawer:
                 plt.imshow(A)
 
             plt.axis(False)
-            plt.title(f'Изображение ранга {k}')
+            if isinstance(k, float):
+                plt.title(f'Изображение с порогом сохранения энергии {k}')
+            else:
+                plt.title(f'Изображение ранга {k}')
             plt.show()
         elif self.kind == 'PIL':
             img = Image.fromarray(A)
@@ -43,7 +46,7 @@ class CompressionGlobalSVD:
     def __init__(self, A):
         self.A = A
         self.U, self.S, self.Vt = np.linalg.svd(A, full_matrices=False)
-        total_energy = np.sum(self.S.ravel())
+
 
         self._num_of_dir = self.S.size
 
@@ -77,88 +80,86 @@ class CompressionGlobalSVD:
         return self.U.size + self.Vt.size + self.S.size
 
 
-class CompressionBlockSVD:
 
-    def __init__(self, A, w=64, h=64, num_of_dir=33):
-        assert min(w, h) >= num_of_dir, "нет смысла сжимать меньше, чем максимально возможный ранг А"
+class CompressionBlockSVD:
+    def __init__(self, A, w=64, h=64):
+        if A.ndim != 2:
+            raise ValueError("Ожидается 2D-массив (один цветовой канал)")
         self.A = A
-        self._num_of_dir = num_of_dir
         self.w = w
         self.h = h
-
+        self._num_of_dir = min(w, h)
 
     @property
     def Ak(self):
-        Ak = np.zeros_like(self.A).astype(float)
-        x, y = self.A.shape[:2]
+        Ak = np.zeros_like(self.A, dtype=float)
+        height, width = self.A.shape
         size = 0
-        for j in range(0, y, self.h):
-            for i in range(0, x, self.w):
-                U, S, Vt = np.linalg.svd(self.A[i: i + self.w, j: j + self.h])
-                # print(f"A:{Ak} \n"
-                #       f"U: {U} \n"
-                #       f"S: {S} \n"
-                #       f"Vt: {Vt} \n")
+        energy = 0
+        for i in range(0, height, self.h):
+            for j in range(0, width, self.w):
+                block = self.A[i: i + self.h, j: j + self.w]
+                # Обязательно full_matrices=False для корректной работы на краях
+                U, S, Vt = np.linalg.svd(block, full_matrices=False)
+
                 U, S, Vt = self.compress(U, S, Vt)
-                # print(f"после сжатия")
-                # print(f"U: {U} \n"
-                #       f"S: {S} \n"
-                #       f"Vt: {Vt} \n")
                 size += U.size + Vt.size + S.size
-                Ak[i: i + self.w, j: j + self.h] = (U * S) @ Vt
-        return Ak, size
+                Ak[i: i + self.h, j: j + self.w] = (U * S) @ Vt
+                energy += np.sum(S**2)
+
+        return Ak, size, energy
 
     def compress(self, U, S, Vt):
         k = self.num_of_dir
-        U = U[:, :k]
-        Vt = Vt[:k, :]
-        S = S[:k]
-        return U, S, Vt
+        return U[:, :k], S[:k], Vt[:k, :]
+
     @property
     def num_of_dir(self):
-
         return self._num_of_dir
 
     @num_of_dir.setter
     def num_of_dir(self, k):
         if k <= 0:
             raise ValueError('Кол-во направлений должно быть больше нуля')
-        if k > self.num_of_dir:
-            raise ValueError("SVD не умеет создавать направления, k < прошлого кол-ва направлений")
+        if k > min(self.w, self.h):
+            raise ValueError(f"k не может превышать размер блока ({min(self.w, self.h)})")
         self._num_of_dir = k
 
+
+import numpy as np
 
 
 class CompressionAdaptiveRankBlockSVD:
 
     def __init__(self, A, w=64, h=64, threshold=0.85):
-        assert threshold <= 1
+        if A.ndim != 2:
+            raise ValueError("Ожидается 2D-массив (один цветовой канал)")
+        if not (0 < threshold <= 1):
+            raise ValueError("threshold должен быть в диапазоне (0, 1]")
+
         self.threshold = threshold
         self.A = A
         self.w = w
         self.h = h
 
-
     @property
     def Ak(self):
-        Ak = np.zeros_like(self.A).astype(float)
-        x, y = self.A.shape[:2]
+        Ak = np.zeros_like(self.A, dtype=float)
+        height, width = self.A.shape
         size = 0
-        for j in range(0, y, self.h):
-            for i in range(0, x, self.w):
-                U, S, Vt = np.linalg.svd(self.A[i: i + self.w, j: j + self.h])
-                print(f"A:{Ak} \n"
-                      f"U: {U} \n"
-                      f"S: {S} \n"
-                      f"Vt: {Vt} \n")
+        energy = 0
+        for i in range(0, height, self.h):
+            for j in range(0, width, self.w):
+                block = self.A[i: i + self.h, j: j + self.w]
+                U, S, Vt = np.linalg.svd(block, full_matrices=False)
+
                 U, S, Vt = self.compress(U, S, Vt)
-                print(f"после сжатия")
-                print(f"U: {U} \n"
-                      f"S: {S} \n"
-                      f"Vt: {Vt} \n")
+
                 size += U.size + Vt.size + S.size
-                Ak[i: i + self.w, j: j + self.h] = (U * S) @ Vt
-        return Ak, size
+                Ak[i: i + self.h, j: j + self.w] = (U * S) @ Vt
+                energy += np.sum(S**2)
+
+        return Ak, size, energy
 
     def compress(self, U, S, Vt):
         energy = S ** 2
@@ -173,3 +174,5 @@ class CompressionAdaptiveRankBlockSVD:
         k = min(k, len(S))
 
         return U[:, :k], S[:k], Vt[:k, :]
+
+
